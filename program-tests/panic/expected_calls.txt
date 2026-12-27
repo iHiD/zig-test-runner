@@ -1,0 +1,7 @@
+@launched	tests.results_per_test	tests.task_ids	programs.stdout	programs.structured_errors
+program_started	0
+move	13
+@error_raised	runtime	5	panic	index out of bounds: index 3, len 2	file	main.zig	raw	thread 1 panic: index out of bounds: index 3, len 2\nmain.zig:5:17: 0x0 in first (main.zig)\n    return steps[3];\n                ^\nmain.zig:9:17: 0x0 in count (main.zig)\n    return first(steps) + 1;\n                ^\nmain.zig:15:37: 0x0 in main (main.zig)\n    std.debug.print("{d}\\n", .{count(&steps)});\n                                    ^\n/opt/zig/lib/std/start.zig:788:64: 0x0 in callMain (std.zig)\n    if (fn_info.param_types.len == 0) return wrapMain(root.main());\n                                                               ^\n/opt/zig/lib/std/start.zig:248:5: 0x0 in _start (std.zig)\n    asm volatile (switch (native_arch) {\n    ^
+@error_frame_added	5	main.zig	first
+@error_frame_added	9	main.zig	count
+@error_frame_added	15	main.zig	main

@@ -31,7 +31,7 @@ ENV PATH=$PATH:/opt/zig
 # hadolint ignore=DL3066
 USER ziggy:ziggroup
 WORKDIR /opt/test-runner
-COPY --chown=ziggy:ziggroup bin/run.sh bin/zig-cache.sh bin/build-program.sh bin/run-program.sh bin/test-metadata.awk bin/zir-cache.zig bin/
+COPY --chown=ziggy:ziggroup bin/run.sh bin/zig-cache.sh bin/build-program.sh bin/run-program.sh bin/program_errors.awk bin/test-metadata.awk bin/zir-cache.zig bin/
 # Build the tool that keeps the cached ZIR valid on the machine that runs the
 # image (see bin/zir-cache.zig). It uses its own cache, which is then removed,
 # so the image's cache holds only what a test run needs.
