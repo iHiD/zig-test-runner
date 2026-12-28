@@ -9,6 +9,8 @@
 # Output:
 # Leaves the program in the folder as "program".
 # The compiler's output, error output and exit code.
+# If a copy built with stdout/worlds_root.zig builds as well, "program" is that build,
+# which sends each print as a @stdout_written event with its line.
 
 # Example:
 # ./bin/build-program.sh path/to/program/folder/
@@ -22,7 +24,7 @@ if [[ -z "$1" ]]; then
 fi
 
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\n' > "${INTEROP_CALLS}"
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.stdout_per_line\n' > "${INTEROP_CALLS}"
 fi
 
 cd "$1" || exit 1
@@ -30,6 +32,9 @@ cd "$1" || exit 1
 # Anything the cache step prints is about the runner, so it stays out of the
 # compiler's error output.
 use_writable_cache 2> /dev/null
+
+# An earlier hooked build is out of date.
+rm -rf .worlds
 
 # The target is the one bin/run.sh uses, so the build finds the standard
 # library's parts in the cache the image ships.
@@ -40,4 +45,22 @@ exit_code=$?
 if (( exit_code != 0 )) && [[ -e program ]]; then
     rm program
 fi
-exit "${exit_code}"
+if (( exit_code != 0 )); then
+    exit "${exit_code}"
+fi
+
+# Build the program again in .worlds/, with stdout/worlds_root.zig as its root,
+# which sends what the program prints to the calls pipe with the printing line.
+# If that build fails, the plain program stays, and bin/run-program.sh doesn't
+# announce stdout per line.
+build_hooked() {
+    mkdir .worlds || return
+    cp ./*.zig "${runner_dir}"/stdout/*.zig .worlds/ || return
+    zig build-exe -target x86_64-linux-musl -femit-bin=.worlds/program .worlds/worlds_root.zig 2> .worlds/errors
+}
+
+if build_hooked && [[ -x .worlds/program ]]; then
+    mv .worlds/program program
+    touch .worlds/hooked
+fi
+exit 0

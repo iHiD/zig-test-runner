@@ -57,7 +57,28 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids` and `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.stdout_per_line`, separated by tabs.
+
+### Stdout per line (`programs.stdout_per_line`)
+
+Once `main.zig` builds, `bin/build-program.sh` builds it a second time in `.worlds/`, with [stdout/worlds_root.zig](stdout/worlds_root.zig) as the root, and keeps that build as `program`.
+The student's file is unchanged.
+The root gives `std.debug.print` an `std.Io` from [stdout/worlds_stdout.zig](stdout/worlds_stdout.zig), and passes the same `Io` to a `main` that takes `std.process.Init`.
+That `Io` sends every write to stdout or stderr as `@stdout_written` on the calls pipe, in place of the output, with the line of `main.zig` that made it:
+
+```
+@stdout_written	11	bob moved\n
+```
+
+- The line is the first place in `main.zig` on the stack, so a print in a helper function has the helper's line, and a print in another file has the line in `main.zig` that called it.
+- `std.debug.print`, an alias of it, `std.log`, and a writer on `std.Io.File.stdout()` are all caught.
+  A buffered writer's text comes at the line of its `flush`.
+- One `std.debug.print` call sends one event.
+- A panic's report, a segfault's and that of an error returned from `main` still go to stderr.
+- With no calls pipe, the output goes to stdout and stderr as usual.
+
+A program that makes its own `Io`, such as `std.Io.Threaded.global_single_threaded.io()`, writes to stdout with no line.
+If the hooked copy doesn't build, the plain program stays, and `bin/run-program.sh` leaves `programs.stdout_per_line` out of `@launched`.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
