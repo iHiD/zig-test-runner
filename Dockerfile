@@ -39,6 +39,14 @@ RUN ZIG_GLOBAL_CACHE_DIR=/tmp/zir-cache-build zig build-exe -OReleaseSafe -fstri
         -target x86_64-linux-musl --cache-dir /tmp/zir-cache-build \
         -femit-bin=bin/zir-cache bin/zir-cache.zig \
     && rm -rf /tmp/zir-cache-build bin/zir-cache.zig
+# Build the tool that writes the traced copy of a program's main.zig (see trace/rewrite.zig).
+# It keeps its symbols, because Rosetta can't start Zig's stripped binaries, and
+# without them the tool runs on an ARM Mac too.
+COPY --chown=ziggy:ziggroup trace/ trace/
+RUN ZIG_GLOBAL_CACHE_DIR=/tmp/trace-rewrite-build zig build-exe -OReleaseSafe \
+        -target x86_64-linux-musl --cache-dir /tmp/trace-rewrite-build \
+        -femit-bin=bin/trace-rewrite trace/rewrite.zig \
+    && rm -rf /tmp/trace-rewrite-build trace/rewrite.zig
 # Initialize a zig cache
 COPY --chown=ziggy:ziggroup tests/example-success/example_success.zig init-zig-cache/
 COPY --chown=ziggy:ziggroup tests/example-success/test_example_success.zig init-zig-cache/

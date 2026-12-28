@@ -1,0 +1,40 @@
+@launched	tests.results_per_test	tests.task_ids	programs.stdout	programs.executed_lines
+@line_started	14
+@variable_changed	4	steps	2
+@line_started	5
+@variable_changed	5	moved	0
+@line_started	6
+@line_started	7
+program_started	0
+move	7
+@line_started	8
+@variable_changed	8	moved	1
+@line_started	6
+@line_started	7
+move	7
+@line_started	8
+@variable_changed	8	moved	2
+@line_started	10
+@variable_changed	14	moved	2
+@line_started	15
+@variable_changed	15	turns	0
+@line_started	16
+can_move	16
+@line_started	17
+turn_left	17
+@line_started	17
+turn_left	17
+@line_started	18
+@line_started	16
+@variable_changed	16	turns	1
+can_move	16
+@line_started	17
+turn_left	17
+@line_started	17
+turn_left	17
+@line_started	18
+@line_started	20
+@variable_changed	20	path	{ 1, 2, 3 }
+@line_started	21
+@variable_changed	21	path	{ 1, 7, 3 }
+@line_started	22

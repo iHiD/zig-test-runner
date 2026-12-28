@@ -9,6 +9,8 @@
 # Output:
 # Leaves the program in the folder as "program".
 # The compiler's output, error output and exit code.
+# If a traced copy of main.zig builds as well, "program" is the traced build,
+# which sends a @line_started event before each statement (see trace/rewrite.zig).
 
 # Example:
 # ./bin/build-program.sh path/to/program/folder/
@@ -22,7 +24,7 @@ if [[ -z "$1" ]]; then
 fi
 
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\n' > "${INTEROP_CALLS}"
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\n' > "${INTEROP_CALLS}"
 fi
 
 cd "$1" || exit 1
@@ -30,6 +32,9 @@ cd "$1" || exit 1
 # Anything the cache step prints is about the runner, so it stays out of the
 # compiler's error output.
 use_writable_cache 2> /dev/null
+
+# An earlier traced build is out of date.
+rm -rf .worlds
 
 # The target is the one bin/run.sh uses, so the build finds the standard
 # library's parts in the cache the image ships.
@@ -40,4 +45,33 @@ exit_code=$?
 if (( exit_code != 0 )) && [[ -e program ]]; then
     rm program
 fi
-exit "${exit_code}"
+if (( exit_code != 0 )); then
+    exit "${exit_code}"
+fi
+
+# Build a traced copy of the program in .worlds/, with every line where it was.
+# Its compile errors would describe the inserted calls, so they stay out of the
+# output: the build above has already checked the student's code.
+# If the copy doesn't build, the build is tried once more without the calls
+# that set variables on the lines the compiler names. If that fails too, the
+# plain program stays, and bin/run-program.sh doesn't announce executed lines.
+build_traced() {
+    rm -rf .worlds
+    mkdir .worlds || return
+    cp ./*.zig .worlds/ || return
+    cp "${runner_dir}/trace/worlds_trace.zig" .worlds/ || return
+    "${runner_dir}/bin/trace-rewrite" main.zig .worlds/main.zig "$1" || return
+    zig build-exe -target x86_64-linux-musl -freference-trace=20 -femit-bin=.worlds/program .worlds/main.zig 2> .worlds/errors
+}
+
+if ! build_traced ""; then
+    blamed=$(grep -o 'main\.zig:[0-9]*' .worlds/errors 2> /dev/null | cut -d: -f2 | sort -un | tr '\n' ',')
+    [[ -n "${blamed}" ]] && build_traced "${blamed}"
+fi
+if [[ -x .worlds/program ]]; then
+    # A panic shows the source lines of the file it was built from, so they show the student's own.
+    cp main.zig .worlds/main.zig
+    mv .worlds/program program
+    touch .worlds/traced
+fi
+exit 0
