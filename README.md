@@ -61,7 +61,8 @@ The program's output, error output and exit code are its own.
 
 ### Stdout per line (`programs.stdout_per_line`)
 
-Once `main.zig` builds, `bin/build-program.sh` builds it a second time in `.worlds/`, with [stdout/worlds_root.zig](stdout/worlds_root.zig) as the root, and keeps that build as `program`.
+`bin/build-program.sh` builds the program in `.worlds/`, with [stdout/worlds_root.zig](stdout/worlds_root.zig) as the root, and keeps that build as `program`.
+It builds `main.zig` as the root only when that build fails, so the compiler's errors name the student's own files, and a program that works is built once.
 The student's file is unchanged.
 The root gives `std.debug.print` an `std.Io` from [stdout/worlds_stdout.zig](stdout/worlds_stdout.zig), and passes the same `Io` to a `main` that takes `std.process.Init`.
 That `Io` sends every write to stdout or stderr as `@stdout_written` on the calls pipe, in place of the output, with the line of `main.zig` that made it:
@@ -78,7 +79,7 @@ That `Io` sends every write to stdout or stderr as `@stdout_written` on the call
 - With no calls pipe, the output goes to stdout and stderr as usual.
 
 A program that makes its own `Io`, such as `std.Io.Threaded.global_single_threaded.io()`, writes to stdout with no line.
-If the hooked copy doesn't build, the plain program stays, and `bin/run-program.sh` leaves `programs.stdout_per_line` out of `@launched`.
+If the hooked copy doesn't build but `main.zig` does, the plain program stays, and `bin/run-program.sh` leaves `programs.stdout_per_line` out of `@launched`.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 

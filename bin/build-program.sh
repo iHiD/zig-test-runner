@@ -36,8 +36,28 @@ use_writable_cache 2> /dev/null
 # An earlier hooked build is out of date.
 rm -rf .worlds
 
+# Builds the program in .worlds/, with stdout/worlds_root.zig as its root,
+# which sends what the program prints to the calls pipe with the printing line.
+build_hooked() {
+    mkdir .worlds || return
+    cp ./*.zig "${runner_dir}"/stdout/*.zig .worlds/ || return
+    zig build-exe -target x86_64-linux-musl -femit-bin=.worlds/program .worlds/worlds_root.zig 2> .worlds/errors
+}
+
+# Each build takes about a second, so the hooked build goes first, and
+# main.zig is built as it is only if that fails. That build's errors are the
+# ones the student sees, because they name the student's own files.
+if build_hooked && [[ -x .worlds/program ]]; then
+    mv .worlds/program program
+    touch .worlds/hooked
+    exit 0
+fi
+rm -rf .worlds
+
 # The target is the one bin/run.sh uses, so the build finds the standard
 # library's parts in the cache the image ships.
+# If this build works, the plain program stays, and bin/run-program.sh doesn't
+# announce stdout per line.
 zig build-exe -target x86_64-linux-musl -femit-bin=program main.zig
 exit_code=$?
 
@@ -45,22 +65,4 @@ exit_code=$?
 if (( exit_code != 0 )) && [[ -e program ]]; then
     rm program
 fi
-if (( exit_code != 0 )); then
-    exit "${exit_code}"
-fi
-
-# Build the program again in .worlds/, with stdout/worlds_root.zig as its root,
-# which sends what the program prints to the calls pipe with the printing line.
-# If that build fails, the plain program stays, and bin/run-program.sh doesn't
-# announce stdout per line.
-build_hooked() {
-    mkdir .worlds || return
-    cp ./*.zig "${runner_dir}"/stdout/*.zig .worlds/ || return
-    zig build-exe -target x86_64-linux-musl -femit-bin=.worlds/program .worlds/worlds_root.zig 2> .worlds/errors
-}
-
-if build_hooked && [[ -x .worlds/program ]]; then
-    mv .worlds/program program
-    touch .worlds/hooked
-fi
-exit 0
+exit "${exit_code}"
