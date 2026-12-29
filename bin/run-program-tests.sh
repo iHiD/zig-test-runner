@@ -116,8 +116,9 @@ run_program panic 'ok'
 check "panic: exit code" "${program_exit_code}" 134
 # The thread's id and the addresses change from run to run.
 # The expected calls are what the image prints on x86-64, as in production.
-# Under Rosetta, as on an ARM Mac, the trace names each function's module
-# differently and stops before _start, so the comparison leaves both out.
+# An image built with Zig's aarch64-linux download, as for an ARM Mac, names
+# each function's module differently and stops before _start, so the
+# comparison leaves both out.
 normalise_panic() {
     sed -E 's/thread [0-9]+ panic/thread 1 panic/
         s/0x[0-9a-f]+ in ([^ ]+) \([^)]*\)/0x0 in \1/g
