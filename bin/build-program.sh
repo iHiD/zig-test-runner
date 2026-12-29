@@ -22,7 +22,7 @@ if [[ -z "$1" ]]; then
 fi
 
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\n' > "${INTEROP_CALLS}"
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.structured_errors\n' > "${INTEROP_CALLS}"
 fi
 
 cd "$1" || exit 1
@@ -33,8 +33,14 @@ use_writable_cache 2> /dev/null
 
 # The target is the one bin/run.sh uses, so the build finds the standard
 # library's parts in the cache the image ships.
-zig build-exe -target x86_64-linux-musl -femit-bin=program main.zig
+compiler_output=$(mktemp)
+zig build-exe -target x86_64-linux-musl -femit-bin=program main.zig 2> "${compiler_output}"
 exit_code=$?
+cat "${compiler_output}" >&2
+if (( exit_code != 0 )) && [[ -n "${INTEROP_CALLS:-}" ]]; then
+    awk -v mode=compile -f "${runner_dir}/bin/program_errors.awk" "${compiler_output}" > "${INTEROP_CALLS}"
+fi
+rm "${compiler_output}"
 
 # Zig can leave a file behind when the build fails.
 if (( exit_code != 0 )) && [[ -e program ]]; then

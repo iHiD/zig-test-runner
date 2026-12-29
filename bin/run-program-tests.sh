@@ -48,6 +48,21 @@ run_program() {
     wait "${caller}" 2> /dev/null
 }
 
+# Builds a program, and records every event the build sends in build-events.
+# $1: program folder
+build_program() {
+    if [[ -p "${work_dir}/build-calls" ]]; then rm "${work_dir}/build-calls"; fi
+    mkfifo "${work_dir}/build-calls"
+    cat "${work_dir}/build-calls" > "${work_dir}/build-events" &
+    reader=$!
+    # The build opens the pipe more than once, so this end stays open until it has finished, as the caller's does.
+    exec 7> "${work_dir}/build-calls"
+    INTEROP_CALLS="${work_dir}/build-calls" bin/build-program.sh "${work_dir}/$1" > "${work_dir}/build" 2>&1
+    build_exit_code=$?
+    exec 7>&-
+    wait "${reader}"
+}
+
 check() {
     if [[ "$2" != "$3" ]]; then
         echo "$1: expected '$3', got '$2'"
@@ -68,12 +83,12 @@ check "maze: output" "$(cat "${work_dir}/output")" "Finished"
 
 echo "maze: a failed call stops the program"
 run_program maze 'error\tYou walked into a wall'
-check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout,program_started 0,move 5,"
+check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.structured_errors,program_started 0,move 5,"
 check "maze, failed call: exit code" "${program_exit_code}" 1
 
 echo "maze: a done reply ends the program"
 run_program maze 'done'
-check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout,program_started 0,move 5,"
+check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.structured_errors,program_started 0,move 5,"
 check "maze, done: exit code" "${program_exit_code}" 0
 
 echo "does-not-compile: the compiler's error and exit code come back"
@@ -88,6 +103,29 @@ grep -q "^main.zig:2:" "${work_dir}/build" || {
 echo "does-not-compile: a folder with no built program doesn't run"
 run_program does-not-compile 'ok'
 check "does-not-compile: exit code" "${program_exit_code}" 1
+
+echo "two-compile-errors: the build sends one event for each error"
+build_program two-compile-errors
+check "two-compile-errors: build's exit code" "${build_exit_code}" 1
+diff "${work_dir}/build-events" program-tests/two-compile-errors/expected_events.txt || exit_code=1
+
+echo "panic: the run sends the panic and the places in main.zig that were running"
+build_program panic
+check "panic: build's exit code" "${build_exit_code}" 0
+run_program panic 'ok'
+check "panic: exit code" "${program_exit_code}" 134
+# The thread's id and the addresses change from run to run.
+# The expected calls are what the image prints on x86-64, as in production.
+# An image built with Zig's aarch64-linux download, as for an ARM Mac, names
+# each function's module differently and stops before _start, so the
+# comparison leaves both out.
+normalise_panic() {
+    sed -E 's/thread [0-9]+ panic/thread 1 panic/
+        s/0x[0-9a-f]+ in ([^ ]+) \([^)]*\)/0x0 in \1/g
+        s/0x[0-9a-f]+ in /0x0 in /g
+        s/\\n[^\\]*\/start\.zig:[0-9]+:[0-9]+: 0x0 in _start.*$//' "$1"
+}
+diff <(normalise_panic "${work_dir}/received") <(normalise_panic program-tests/panic/expected_calls.txt) || exit_code=1
 
 rm -r "${work_dir}"
 exit ${exit_code}

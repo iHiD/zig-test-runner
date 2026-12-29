@@ -57,7 +57,43 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids` and `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.structured_errors`, separated by tabs.
+
+### Errors (`programs.structured_errors`)
+
+When the program doesn't compile, `bin/build-program.sh` sends an `@error_raised` event for each error.
+When the program panics, or `main` returns an error, `bin/run-program.sh` sends one.
+The event's fields are the kind, the line, the type and the message, then pairs of a name and a value.
+Each field is escaped, so a tab is written `\t`, a new line `\n` and a backslash `\\`.
+
+| Field | Compile error | Panic | Error returned from `main` |
+|---|---|---|---|
+| kind | `compile` | `runtime` | `runtime` |
+| line | The line Zig names | The innermost line of `main.zig` in the trace, or empty | The innermost line of `main.zig` in the error's trace, or empty |
+| type | Empty | `panic` | `error` |
+| message | Zig's message | The panic's message | The error's name, such as `TooFewSteps` |
+| `file` | The file Zig names | `main.zig`, when the line is known | `main.zig`, when the line is known |
+| `start_column` | The column Zig names, counted from 1 | Not sent | Not sent |
+| `raw` | The text Zig printed for this error and its notes, which still goes to the error output | The text Zig printed, without the program's folder | The text Zig printed, without the program's folder |
+
+After a runtime error, the script sends an `@error_frame_added` event for each place in `main.zig` in the trace, innermost first.
+Its fields are the line, the file and the function.
+
+```
+@error_raised	compile	2		use of undeclared identifier 'jump'	file	main.zig	start_column	5	raw	main.zig:2:5: error: use of undeclared identifier 'jump'\n    jump();\n    ^~~~
+@error_raised	compile	7		use of undeclared identifier 'hop'	file	main.zig	start_column	5	raw	main.zig:7:5: error: use of undeclared identifier 'hop'\n    hop();\n    ^~~
+```
+
+```
+@error_raised	runtime	5	panic	index out of bounds: index 3, len 2	file	main.zig	raw	thread 1 panic: index out of bounds: index 3, len 2\nmain.zig:5:17: ...
+@error_frame_added	5	main.zig	first
+@error_frame_added	9	main.zig	count
+@error_frame_added	15	main.zig	main
+```
+
+Zig prints its errors as text only, so [bin/program_errors.awk](bin/program_errors.awk) reads the text.
+Zig stops at the first error that its semantic analysis finds in a function, so a program can have more errors than the build reports.
+A program that the caller stops, or that its library stops after a failed call, sends no error.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
