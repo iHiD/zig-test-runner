@@ -29,8 +29,10 @@ run_program() {
     program=$!
 
     # A program that never opens the pipes would leave these opens waiting, so they run in the background.
+    # The replies pipe is opened for reading too, so the open doesn't wait for the program to open it:
+    # a traced program sends its first lines before it opens that pipe.
     (
-        exec 3< "${work_dir}/calls" 4> "${work_dir}/replies"
+        exec 3< "${work_dir}/calls" 4<> "${work_dir}/replies"
         while IFS= read -r call <&3; do
             echo "${call}" >> "${work_dir}/received"
             case "${call}" in @*) continue ;; esac
@@ -68,13 +70,20 @@ check "maze: output" "$(cat "${work_dir}/output")" "Finished"
 
 echo "maze: a failed call stops the program"
 run_program maze 'error\tYou walked into a wall'
-check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout,program_started 0,move 5,"
+check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.executed_lines,@line_started 5,program_started 0,move 5,"
 check "maze, failed call: exit code" "${program_exit_code}" 1
 
 echo "maze: a done reply ends the program"
 run_program maze 'done'
-check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout,program_started 0,move 5,"
+check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.executed_lines,@line_started 5,program_started 0,move 5,"
 check "maze, done: exit code" "${program_exit_code}" 0
+
+echo "lines: the traced build sends each line and each change"
+bin/build-program.sh "${work_dir}/lines" > "${work_dir}/build" 2>&1
+check "lines: build's exit code" "$?" 0
+run_program lines 'ok\ttrue'
+diff "${work_dir}/received" program-tests/lines/expected_calls.txt || exit_code=1
+check "lines: output" "$(cat "${work_dir}/output")" "2 1 { 1, 7, 3 }"
 
 echo "does-not-compile: the compiler's error and exit code come back"
 bin/build-program.sh "${work_dir}/does-not-compile" > "${work_dir}/build" 2>&1
@@ -82,6 +91,20 @@ check "does-not-compile: build's exit code" "$?" 1
 grep -q "^main.zig:2:" "${work_dir}/build" || {
     echo "does-not-compile: the output has no compile error for line 2"
     cat "${work_dir}/build"
+    exit_code=1
+}
+
+# The traced copy reads every variable, so only the plain build rejects this one.
+echo "unused-variable: the compiler rejects an unused variable"
+bin/build-program.sh "${work_dir}/unused-variable" > "${work_dir}/build" 2>&1
+check "unused-variable: build's exit code" "$?" 1
+grep -q "^main.zig:4:11: error: unused local constant" "${work_dir}/build" || {
+    echo "unused-variable: the output has no compile error for line 4"
+    cat "${work_dir}/build"
+    exit_code=1
+}
+[[ -e "${work_dir}/unused-variable/program" ]] && {
+    echo "unused-variable: the build left a program"
     exit_code=1
 }
 

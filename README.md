@@ -57,7 +57,32 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids` and `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.executed_lines`, separated by tabs.
+
+### Executed lines (`programs.executed_lines`)
+
+`bin/build-program.sh` builds a traced copy of `main.zig` in `.worlds/`, and keeps that build as `program`.
+It builds `main.zig` as it is only when the traced copy fails, so the compiler's errors point at the student's own code, and a program that works is built once.
+The traced copy reads every variable it reports, so it would compile with an unused variable that Zig rejects. `zig ast-check main.zig` finds those errors first, and then only the plain build runs.
+[trace/rewrite.zig](trace/rewrite.zig) writes the copy with Zig's own parser, `std.zig.Ast`, and keeps every line and column of the student's code where it was.
+The program then sends these events on the calls pipe:
+
+- `@line_started` before each statement, and before a loop goes round again.
+  Several statements on one line send it once, unless one of them calls a function, so each world call on a line gets its own step.
+- `@variable_changed` after each `var` or `const`, after each assignment, for each parameter on the `fn` line, and for the names captured by `for`, `while`, `if` and `switch`.
+  After a call that may change a variable, such as `list.append(gpa, 4)`, `c.bump()` or `fill(&grid)`, it is sent if its value changed.
+- `@lines_stopped` after 10,000 lines, and the program carries on untraced.
+
+Values are numbers, strings in quotes, `true`, `null`, `.left` for an enum, `error.TooFar`, and Zig's `{any}` text for anything else, such as `{ 1, 7, 3 }` or `.{ .count = 1 }`.
+An ArrayList shows its items, and a pointer to one value shows the value.
+Allocators, `std.Io`, writers and `std.process.Init` aren't sent.
+
+The tracer writes to the calls pipe itself, so lines before the first world call arrive before `program_started`.
+If the traced copy doesn't build but `main.zig` does, the build tries again without the variable calls on the lines the compiler names, and then falls back to the plain program.
+`bin/run-program.sh` then leaves `programs.executed_lines` out of `@launched`.
+
+The traced copy sends no value for a name that the student discards with `_ = x;`, because Zig rejects that discard once anything else reads `x`.
+Only `main.zig` is traced.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
