@@ -1,3 +1,3 @@
-@launched	tests.results_per_test	tests.task_ids	programs.stdout	programs.structured_errors
+@launched	tests.results_per_test	tests.task_ids	programs.stdout	programs.structured_errors	programs.executed_lines	programs.stdout_per_line
 @error_raised	compile	2		use of undeclared identifier 'jump'	file	main.zig	start_column	5	raw	main.zig:2:5: error: use of undeclared identifier 'jump'\n    jump();\n    ^~~~
 @error_raised	compile	7		use of undeclared identifier 'hop'	file	main.zig	start_column	5	raw	main.zig:7:5: error: use of undeclared identifier 'hop'\n    hop();\n    ^~~

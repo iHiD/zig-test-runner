@@ -1,0 +1,18 @@
+@launched	tests.results_per_test	tests.task_ids	programs.stdout	programs.structured_errors	programs.executed_lines	programs.stdout_per_line
+@line_started	10
+program_started	0
+move	10
+@line_started	11
+@variable_changed	4	name	"bob"
+@line_started	5
+@stdout_written	5	hello bob\n
+@line_started	6
+@stdout_written	11	bob moved\n
+@line_started	12
+@line_started	13
+@stdout_written	13	a tab\there\n
+@line_started	14
+@line_started	15
+@line_started	16
+@line_started	17
+@stdout_written	17	to stdout\n
