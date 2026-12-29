@@ -115,8 +115,16 @@ check "panic: build's exit code" "${build_exit_code}" 0
 run_program panic 'ok'
 check "panic: exit code" "${program_exit_code}" 134
 # The thread's id and the addresses change from run to run.
-sed -E 's/thread [0-9]+ panic/thread 1 panic/; s/0x[0-9a-f]+ in /0x0 in /g' "${work_dir}/received" |
-    diff - program-tests/panic/expected_calls.txt || exit_code=1
+# The expected calls are what the image prints on x86-64, as in production.
+# Under Rosetta, as on an ARM Mac, the trace names each function's module
+# differently and stops before _start, so the comparison leaves both out.
+normalise_panic() {
+    sed -E 's/thread [0-9]+ panic/thread 1 panic/
+        s/0x[0-9a-f]+ in ([^ ]+) \([^)]*\)/0x0 in \1/g
+        s/0x[0-9a-f]+ in /0x0 in /g
+        s/\\n[^\\]*\/start\.zig:[0-9]+:[0-9]+: 0x0 in _start.*$//' "$1"
+}
+diff <(normalise_panic "${work_dir}/received") <(normalise_panic program-tests/panic/expected_calls.txt) || exit_code=1
 
 rm -r "${work_dir}"
 exit ${exit_code}
