@@ -61,7 +61,9 @@ The program's output, error output and exit code are its own.
 
 ### Executed lines (`programs.executed_lines`)
 
-Once `main.zig` builds, `bin/build-program.sh` builds it a second time from a traced copy in `.worlds/`, and keeps that build as `program`.
+`bin/build-program.sh` builds a traced copy of `main.zig` in `.worlds/`, and keeps that build as `program`.
+It builds `main.zig` as it is only when the traced copy fails, so the compiler's errors point at the student's own code, and a program that works is built once.
+The traced copy reads every variable it reports, so it would compile with an unused variable that Zig rejects. `zig ast-check main.zig` finds those errors first, and then only the plain build runs.
 [trace/rewrite.zig](trace/rewrite.zig) writes the copy with Zig's own parser, `std.zig.Ast`, and keeps every line and column of the student's code where it was.
 The program then sends these events on the calls pipe:
 
@@ -76,7 +78,7 @@ An ArrayList shows its items, and a pointer to one value shows the value.
 Allocators, `std.Io`, writers and `std.process.Init` aren't sent.
 
 The tracer writes to the calls pipe itself, so lines before the first world call arrive before `program_started`.
-If the traced copy doesn't build, the build tries again without the variable calls on the lines the compiler names, and then falls back to the plain program.
+If the traced copy doesn't build but `main.zig` does, the build tries again without the variable calls on the lines the compiler names, and then falls back to the plain program.
 `bin/run-program.sh` then leaves `programs.executed_lines` out of `@launched`.
 
 The traced copy sends no value for a name that the student discards with `_ = x;`, because Zig rejects that discard once anything else reads `x`.
