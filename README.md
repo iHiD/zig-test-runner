@@ -57,7 +57,8 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.structured_errors`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout`, `programs.structured_errors`, `programs.executed_lines` and `programs.stdout_per_line`, separated by tabs.
+`bin/run-program.sh` leaves out a feature whose build didn't work.
 
 ### Errors (`programs.structured_errors`)
 
@@ -94,6 +95,51 @@ Its fields are the line, the file and the function.
 Zig prints its errors as text only, so [bin/program_errors.awk](bin/program_errors.awk) reads the text.
 Zig stops at the first error that its semantic analysis finds in a function, so a program can have more errors than the build reports.
 A program that the caller stops, or that its library stops after a failed call, sends no error.
+
+### Executed lines (`programs.executed_lines`)
+
+`bin/build-program.sh` builds a traced copy of `main.zig` in `.worlds/`, with the root described under stdout per line, and keeps that build as `program`.
+It builds `main.zig` as it is only when the traced copy fails, so the compiler's errors point at the student's own code, and a program that works is built once.
+The traced copy reads every variable it reports, so it would compile with an unused variable that Zig rejects. `zig ast-check main.zig` finds those errors first, and then only the plain build runs.
+[trace/rewrite.zig](trace/rewrite.zig) writes the copy with Zig's own parser, `std.zig.Ast`, and keeps every line and column of the student's code where it was.
+The program then sends these events on the calls pipe:
+
+- `@line_started` before each statement, and before a loop goes round again.
+  Several statements on one line send it once, unless one of them calls a function, so each world call on a line gets its own step.
+- `@variable_changed` after each `var` or `const`, after each assignment, for each parameter on the `fn` line, and for the names captured by `for`, `while`, `if` and `switch`.
+  After a call that may change a variable, such as `list.append(gpa, 4)`, `c.bump()` or `fill(&grid)`, it is sent if its value changed.
+- `@lines_stopped` after 10,000 lines, and the program carries on untraced.
+
+Values are numbers, strings in quotes, `true`, `null`, `.left` for an enum, `error.TooFar`, and Zig's `{any}` text for anything else, such as `{ 1, 7, 3 }` or `.{ .count = 1 }`.
+An ArrayList shows its items, and a pointer to one value shows the value.
+Allocators, `std.Io`, writers and `std.process.Init` aren't sent.
+
+The tracer writes to the calls pipe itself, so lines before the first world call arrive before `program_started`.
+If the traced copy doesn't build but `main.zig` does, the build tries again without the variable calls on the lines the compiler names, then with no tracing, and then falls back to the plain program.
+`bin/run-program.sh` then leaves `programs.executed_lines` out of `@launched`.
+
+The traced copy sends no value for a name that the student discards with `_ = x;`, because Zig rejects that discard once anything else reads `x`.
+Only `main.zig` is traced.
+
+### Stdout per line (`programs.stdout_per_line`)
+
+The build in `.worlds/` has [stdout/worlds_root.zig](stdout/worlds_root.zig) as its root.
+The root gives `std.debug.print` an `std.Io` from [stdout/worlds_stdout.zig](stdout/worlds_stdout.zig), and passes the same `Io` to a `main` that takes `std.process.Init`.
+That `Io` sends every write to stdout or stderr as `@stdout_written` on the calls pipe, in place of the output, with the line of `main.zig` that made it:
+
+```
+@stdout_written	11	bob moved\n
+```
+
+- The line is the first place in `main.zig` on the stack, so a print in a helper function has the helper's line, and a print in another file has the line in `main.zig` that called it.
+- `std.debug.print`, an alias of it, `std.log`, and a writer on `std.Io.File.stdout()` are all caught.
+  A buffered writer's text comes at the line of its `flush`.
+- One `std.debug.print` call sends one event.
+- A panic's report, a segfault's and that of an error returned from `main` still go to stderr.
+- With no calls pipe, the output goes to stdout and stderr as usual.
+
+A program that makes its own `Io`, such as `std.Io.Threaded.global_single_threaded.io()`, writes to stdout with no line.
+If no copy with the root builds, the plain program stays, and `bin/run-program.sh` leaves `programs.stdout_per_line` out of `@launched`.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
